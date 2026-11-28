@@ -48,7 +48,7 @@ export function ScoutView({ onOpenAuth, onToast }: ScoutViewProps) {
   const [attrMeta, setAttrMeta] = useState<Record<string, AttributeSetRead>>({});
   const [profile, setProfile] = useState<ScoutProfileRead | null>(null);
 
-  const [selectedSport, setSelectedSport] = useState<string>("all");
+  const [selectedSport, setSelectedSport] = useState<string>("soccer");
   const [selectedLeague, setSelectedLeague] = useState<string>("");
   const [teams, setTeams] = useState<TeamRead[]>([]);
   const [selectedTeamId, setSelectedTeamId] = useState<number | null>(null);
