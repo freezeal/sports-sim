@@ -1,0 +1,10 @@
+[project]
+name = "sports-sim"
+version = "0.1.0"
+description = "실제 팀·선수 데이터 기반 가상 스포츠 경기 시뮬레이션 & 예측 게임"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
