@@ -1,4 +1,11 @@
 import type {
+  AdminBetRow,
+  AdminLeagueRow,
+  AdminMatchRow,
+  AdminOverview,
+  AdminTransactionRow,
+  AdminUserRow,
+  AssetCategory,
   AttributeSetRead,
   BetPick,
   BetPlaceResponse,
@@ -6,14 +13,19 @@ import type {
   LeagueRead,
   MatchDetail,
   MatchRead,
+  MinigamePlayResponse,
+  MinigameStatusResponse,
+  MinigameType,
   PlayerDetail,
   ReliefResponse,
+  ShopItemRead,
   SimulationResponse,
   SportRead,
   TeamDetail,
   TeamRead,
   Token,
   TransactionList,
+  UserAssetRead,
   UserRead,
   WalletRead,
 } from "../types/api";
@@ -137,4 +149,39 @@ export const api = {
     }),
   myBets: (matchId?: number) =>
     request<BetRead[]>(matchId ? `/bets?match_id=${matchId}` : "/bets"),
+
+  // Lifestyle: Minigames & Shop (P4)
+  minigameStatus: () => request<MinigameStatusResponse>("/minigames/status"),
+  playMinigame: (gameType: MinigameType, choice: string) =>
+    request<MinigamePlayResponse>("/minigames/play", {
+      method: "POST",
+      body: JSON.stringify({ game_type: gameType, choice }),
+    }),
+  shopItems: (category?: AssetCategory) =>
+    request<ShopItemRead[]>(category ? `/shop/items?category=${category}` : "/shop/items"),
+  buyItem: (itemId: number) =>
+    request<{ asset: UserAssetRead; balance: number }>(`/shop/items/${itemId}/buy`, { method: "POST" }),
+  myAssets: () => request<UserAssetRead[]>("/assets"),
+  equipAsset: (assetId: number) =>
+    request<UserAssetRead>(`/assets/${assetId}/equip`, { method: "POST" }),
+  sellAsset: (assetId: number) =>
+    request<{ refund: number; balance: number }>(`/assets/${assetId}/sell`, { method: "POST" }),
+
+  // Admin (/admin)
+  adminOverview: () => request<AdminOverview>("/admin/overview"),
+  adminUsers: () => request<AdminUserRow[]>("/admin/users"),
+  adminAdjustBalance: (userId: number, amount: number, memo = "관리자 조정") =>
+    request<{ user_id: number; balance: number }>(`/admin/users/${userId}/adjust-balance`, {
+      method: "POST",
+      body: JSON.stringify({ amount, memo }),
+    }),
+  adminMatches: () => request<AdminMatchRow[]>("/admin/matches"),
+  adminBets: () => request<AdminBetRow[]>("/admin/bets"),
+  adminTransactions: () => request<AdminTransactionRow[]>("/admin/transactions"),
+  adminLeagues: () => request<AdminLeagueRow[]>("/admin/leagues-summary"),
+  syncLeague: (code: string) =>
+    request<{ league_code: string; source: string; teams_synced: number; players_synced: number }>(
+      `/leagues/${encodeURIComponent(code)}/sync`,
+      { method: "POST" },
+    ),
 };

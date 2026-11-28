@@ -3,6 +3,7 @@ export interface UserRead {
   email: string;
   username: string;
   is_active: boolean;
+  is_admin: boolean;
   created_at: string;
 }
 
@@ -217,4 +218,128 @@ export interface BetRead {
 export interface BetPlaceResponse {
   bet: BetRead;
   balance: number;
+}
+
+export type AssetCategory = "house" | "vehicle";
+export type AssetTier = "common" | "rare" | "epic" | "legendary";
+export type MinigameType = "penalty_kick" | "home_run_derby" | "free_throw";
+
+export interface ShopItemRead {
+  id: number;
+  code: string;
+  category: AssetCategory;
+  name: string;
+  tier: AssetTier;
+  price: number;
+  daily_upkeep: number;
+  description: string;
+}
+
+export interface UserAssetRead {
+  id: number;
+  purchased_price: number;
+  is_equipped: boolean;
+  purchased_at: string;
+  item: ShopItemRead;
+}
+
+export interface MinigamePlayRead {
+  id: number;
+  game_type: MinigameType;
+  choice: string;
+  outcome: "win" | "lose" | string;
+  reward: number;
+  detail: string;
+  played_at: string;
+}
+
+export interface MinigameStatusResponse {
+  remaining_today: number;
+  daily_limit: number;
+  recent_plays: MinigamePlayRead[];
+}
+
+export interface MinigamePlayResponse {
+  play: MinigamePlayRead;
+  balance: number;
+  remaining_today: number;
+}
+
+export interface AdminOverview {
+  users: number;
+  total_balance: number;
+  leagues: number;
+  teams: number;
+  players: number;
+  managers: number;
+  matches: number;
+  bets: number;
+  total_bet_stake: number;
+  shop_items: number;
+  user_assets: number;
+  transactions: number;
+}
+
+export interface AdminUserRow {
+  id: number;
+  username: string;
+  email: string;
+  is_admin: boolean;
+  is_active: boolean;
+  balance: number;
+  bet_count: number;
+  asset_count: number;
+  created_at: string;
+}
+
+export interface AdminMatchRow {
+  id: number;
+  league: string;
+  home_team: string;
+  away_team: string;
+  status: string;
+  minute: number;
+  home_score: number;
+  away_score: number;
+  home_odds: number;
+  draw_odds: number;
+  away_odds: number;
+  seed: number;
+  created_at: string;
+}
+
+export interface AdminBetRow {
+  id: number;
+  username: string;
+  match_id: number;
+  match_label: string;
+  pick: string;
+  stake: number;
+  odds: number;
+  potential_payout: number;
+  payout: number;
+  status: string;
+  placed_minute: number;
+  created_at: string;
+}
+
+export interface AdminTransactionRow {
+  id: number;
+  username: string;
+  type: string;
+  amount: number;
+  balance_after: number;
+  reference: string | null;
+  memo: string | null;
+  created_at: string;
+}
+
+export interface AdminLeagueRow {
+  id: number;
+  code: string;
+  name_ko: string;
+  sport_code: string;
+  season: string;
+  teams: number;
+  players: number;
 }

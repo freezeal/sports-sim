@@ -3,7 +3,7 @@ import logging
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import auth, bets, matches, sports, wallet
+from app.api.routes import admin, auth, bets, lifestyle, matches, sports, wallet
 from app.core.config import DEFAULT_SECRET, get_settings
 
 logger = logging.getLogger("sports_sim")
@@ -33,6 +33,8 @@ def create_app() -> FastAPI:
     api.include_router(sports.router)
     api.include_router(matches.router)
     api.include_router(bets.router)
+    api.include_router(lifestyle.router)
+    api.include_router(admin.router)
     app.include_router(api)
 
     @app.get("/health", tags=["system"])

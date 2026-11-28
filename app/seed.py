@@ -15,9 +15,26 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.security import hash_password
 from app.db.session import SessionLocal
 from app.domain.attributes import ATTRIBUTE_SETS, attribute_set_for, compute_overall, validate_attributes
-from app.models import League, Manager, Match, Player, PlayerRating, Sport, SportCode, Team
+from app.models import (
+    AssetCategory,
+    AssetTier,
+    League,
+    Manager,
+    Match,
+    Player,
+    PlayerRating,
+    ShopItem,
+    Sport,
+    SportCode,
+    Team,
+    TransactionType,
+    User,
+    Wallet,
+)
+from app.services import wallet as wallet_service
 from app.services.matches import create_soccer_match
 
 SPORTS = [
@@ -54,6 +71,17 @@ LEAGUES = [
     LeagueSeed("NPB", SportCode.BASEBALL, "Nippon Professional Baseball", "일본 프로야구", "Japan", "2026"),
     LeagueSeed("NBA", SportCode.BASKETBALL, "National Basketball Association", "NBA", "USA", "2026-27"),
     LeagueSeed("KBL", SportCode.BASKETBALL, "Korean Basketball League", "KBL", "South Korea", "2026-27"),
+]
+
+SHOP_ITEMS: list[tuple[str, AssetCategory, str, AssetTier, int, int, str]] = [
+    ("car_compact", AssetCategory.VEHICLE, "어반 컴팩트 EV", AssetTier.COMMON, 15_000, 100, "도심 주행에 딱 맞는 실속형 전기 해치백"),
+    ("car_gt", AssetCategory.VEHICLE, "GT 스포츠 쿠페", AssetTier.RARE, 150_000, 500, "날렵한 바디와 트윈터보 사운드를 갖춘 스포츠 쿠페"),
+    ("car_hyper", AssetCategory.VEHICLE, "하이퍼카 V12 에디션", AssetTier.EPIC, 850_000, 2_500, "트랙을 지배하는 한정판 미드십 하이퍼카"),
+    ("car_bespoke", AssetCategory.VEHICLE, "로열 쇼퍼 리무진", AssetTier.LEGENDARY, 1_500_000, 4_000, "최상위 VIP를 위한 수제작 럭셔리 세단"),
+    ("house_studio", AssetCategory.HOUSE, "도심 모던 스튜디오", AssetTier.COMMON, 30_000, 150, "구장 근처 역세권에 위치한 깔끔한 원룸 스튜디오"),
+    ("house_apt", AssetCategory.HOUSE, "시티뷰 테라스 아파트", AssetTier.RARE, 220_000, 800, "넓은 발코니에서 야경을 감상하는 프리미엄 아파트"),
+    ("house_villa", AssetCategory.HOUSE, "지중해 오션프론트 빌라", AssetTier.EPIC, 600_000, 2_000, "인피니티 풀과 전용 선착장을 갖춘 해변 별장"),
+    ("house_penthouse", AssetCategory.HOUSE, "한강뷰 스카이 펜트하우스", AssetTier.LEGENDARY, 1_200_000, 3_500, "파노라마 시티뷰를 독점하는 최상층 펜트하우스"),
 ]
 
 # ---------------------------------------------------------------- 데모 데이터 구성
@@ -152,6 +180,32 @@ def seed_reference(db: Session) -> None:
         league.current_season = ls.season
         league.external_ids = {**(league.external_ids or {}), **ls.external_ids}
         db.add(league)
+
+    for code, cat, name, tier, price, upkeep, desc in SHOP_ITEMS:
+        item = db.scalar(select(ShopItem).where(ShopItem.code == code)) or ShopItem(code=code)
+        item.category, item.name, item.tier = cat, name, tier
+        item.price, item.daily_upkeep, item.description = price, upkeep, desc
+        db.add(item)
+
+    # 기본 테스트용 admin / admin 계정 (멱등)
+    if db.scalar(select(User).where(User.username == "admin")) is None:
+        admin = User(
+            email="admin@sports-sim.local",
+            username="admin",
+            hashed_password=hash_password("admin"),
+            is_admin=True,
+        )
+        admin.wallet = Wallet(balance=0)
+        db.add(admin)
+        db.flush()
+        wallet_service.apply_transaction(
+            db,
+            admin.wallet.id,
+            100_000,
+            TransactionType.ADMIN_ADJUST,
+            memo="기본 관리자(테스트) 초기 자금",
+            idempotency_key="seed:admin:init",
+        )
     db.flush()
 
 

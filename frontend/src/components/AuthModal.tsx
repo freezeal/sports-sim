@@ -122,11 +122,13 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-300">비밀번호 (8자 이상)</label>
+            <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              {mode === "login" ? "비밀번호" : "비밀번호 (8자 이상)"}
+            </label>
             <input
               type="password"
               required
-              minLength={8}
+              minLength={mode === "register" ? 8 : undefined}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
@@ -148,6 +150,29 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
             {mode === "login" ? "로그인" : "가입하고 10,000 P 받기"}
           </button>
+
+          {mode === "login" && (
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={async () => {
+                setError(null);
+                setSubmitting(true);
+                try {
+                  await login("admin", "admin");
+                  onSuccess("admin 계정으로 로그인되었습니다.");
+                  onClose();
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "로그인 실패");
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-[#0B0F17] py-2 text-xs font-semibold text-slate-300 transition hover:border-emerald-500/50 hover:text-white disabled:opacity-60"
+            >
+              테스트 계정 바로 로그인 (admin / admin)
+            </button>
+          )}
         </form>
       </div>
     </div>

@@ -1,7 +1,7 @@
 import { Coins, LogIn, LogOut, ShieldAlert, Sparkles, Trophy, UserCheck, Wallet } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
-export type NavTab = "matches" | "scout" | "wallet" | "lifestyle";
+export type NavTab = "matches" | "scout" | "wallet" | "lifestyle" | "admin";
 
 interface HeaderProps {
   activeTab: NavTab;
@@ -14,7 +14,7 @@ const TABS: { id: NavTab; label: string; badge?: string }[] = [
   { id: "matches", label: "매치 센터", badge: "LIVE" },
   { id: "scout", label: "리그 & 스카우트" },
   { id: "wallet", label: "지갑 & 원장" },
-  { id: "lifestyle", label: "미니게임 & 상점", badge: "SOON" },
+  { id: "lifestyle", label: "미니게임 & 상점" },
 ];
 
 export function Header({ activeTab, onTabChange, onOpenAuth, onToast }: HeaderProps) {
@@ -72,14 +72,21 @@ export function Header({ activeTab, onTabChange, onOpenAuth, onToast }: HeaderPr
                     LIVE
                   </span>
                 )}
-                {tab.badge === "SOON" && (
-                  <span className="rounded-full bg-slate-700/70 px-1.5 py-0.5 text-[10px] font-medium text-slate-400">
-                    P4
-                  </span>
-                )}
               </button>
             );
           })}
+          {user?.is_admin && (
+            <button
+              onClick={() => onTabChange("admin")}
+              className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                activeTab === "admin"
+                  ? "bg-amber-400 text-slate-950 shadow-sm"
+                  : "text-amber-300 hover:bg-slate-800/50"
+              }`}
+            >
+              /admin
+            </button>
+          )}
         </nav>
 
         {/* Right Wallet & Auth */}
