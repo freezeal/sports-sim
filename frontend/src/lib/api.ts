@@ -1,5 +1,8 @@
 import type {
   AttributeSetRead,
+  BetPick,
+  BetPlaceResponse,
+  BetRead,
   LeagueRead,
   MatchDetail,
   MatchRead,
@@ -125,4 +128,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+
+  // Bets (P3)
+  placeBet: (matchId: number, pick: BetPick, stake: number) =>
+    request<BetPlaceResponse>("/bets", {
+      method: "POST",
+      body: JSON.stringify({ match_id: matchId, pick, stake }),
+    }),
+  myBets: (matchId?: number) =>
+    request<BetRead[]>(matchId ? `/bets?match_id=${matchId}` : "/bets"),
 };

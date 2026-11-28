@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.timeutil import local_today, utcnow
-from app.models import TransactionType, User, Wallet, WalletTransaction
+from app.models import Bet, BetStatus, TransactionType, User, Wallet, WalletTransaction
 
 
 class WalletError(Exception):
@@ -106,15 +106,18 @@ def relief_key(user_id: int, day: date) -> str:
 
 
 def claim_bankruptcy_relief(db: Session, user: User, *, today: date | None = None) -> WalletTransaction:
-    """파산 구제금: 잔액이 기준 미만일 때 하루 1회 지급.
-
-    TODO(P3): 미정산 배팅이 있으면 구제 불가 조건 추가 (배팅 걸어두고 구제금 받는 어뷰징 방지)
-    """
+    """파산 구제금: 잔액이 기준 미만이고 미정산 예측이 없을 때 하루 1회 지급."""
     settings = get_settings()
     key = relief_key(user.id, today or local_today())
 
     if db.scalar(select(WalletTransaction.id).where(WalletTransaction.idempotency_key == key)):
         raise ReliefAlreadyClaimed("오늘은 이미 구제금을 받았습니다.")
+
+    has_pending_bet = db.scalar(
+        select(Bet.id).where(Bet.user_id == user.id, Bet.status == BetStatus.PENDING)
+    )
+    if has_pending_bet is not None:
+        raise NotEligibleForRelief("진행 중인 미정산 예측이 있을 때는 구제금을 신청할 수 없습니다.")
 
     balance = db.scalar(select(Wallet.balance).where(Wallet.user_id == user.id))
     if balance is None:

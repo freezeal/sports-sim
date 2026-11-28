@@ -23,6 +23,7 @@ from app.models import (
     Player,
     Team,
 )
+from app.services.bets import settle_match_bets
 
 
 class MatchError(Exception):
@@ -162,6 +163,7 @@ def tick_soccer_match(db: Session, match_id: int, step_minutes: int = 5) -> Matc
     if next_min >= 90:
         match.status = MatchStatus.FINISHED
         match.finished_at = utcnow()
+        settle_match_bets(db, match)
 
     summary = simulate_soccer_match(
         h_str,

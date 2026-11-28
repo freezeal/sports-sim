@@ -195,3 +195,26 @@ export interface SimulationResponse {
   expected_away_goals: number;
   top_scores: { home_score: number; away_score: number; probability: number }[];
 }
+
+export type BetPick = "home" | "draw" | "away";
+export type BetStatus = "pending" | "won" | "lost" | "refunded";
+
+export interface BetRead {
+  id: number;
+  match_id: number;
+  pick: BetPick;
+  stake: number;
+  odds: number;
+  potential_payout: number;
+  payout: number;
+  placed_minute: number;
+  status: BetStatus;
+  settled_at: string | null;
+  created_at: string;
+  match: MatchRead;
+}
+
+export interface BetPlaceResponse {
+  bet: BetRead;
+  balance: number;
+}

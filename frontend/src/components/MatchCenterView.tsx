@@ -13,17 +13,18 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
-import type { LeagueRead, MatchDetail, MatchRead, SimulationResponse, TeamRead } from "../types/api";
+import type { BetRead, LeagueRead, MatchDetail, MatchRead, SimulationResponse, TeamRead } from "../types/api";
 import type { NavTab } from "./Header";
 import { PitchView } from "./PitchView";
 
 interface MatchCenterViewProps {
   onNavigate: (tab: NavTab) => void;
+  onOpenAuth: () => void;
   onToast: (msg: string, tone?: "success" | "error") => void;
 }
 
-export function MatchCenterView({ onNavigate, onToast }: MatchCenterViewProps) {
-  const { wallet } = useAuth();
+export function MatchCenterView({ onNavigate, onOpenAuth, onToast }: MatchCenterViewProps) {
+  const { user, wallet, refreshWallet } = useAuth();
   const [matches, setMatches] = useState<MatchRead[]>([]);
   const [activeMatch, setActiveMatch] = useState<MatchDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -41,8 +42,27 @@ export function MatchCenterView({ onNavigate, onToast }: MatchCenterViewProps) {
   // Bet slip & User simulation
   const [pick, setPick] = useState<"home" | "draw" | "away">("home");
   const [stake, setStake] = useState<number>(1000);
+  const [placingBet, setPlacingBet] = useState(false);
+  const [myBets, setMyBets] = useState<BetRead[]>([]);
   const [simResult, setSimResult] = useState<SimulationResponse | null>(null);
   const [simLoading, setSimLoading] = useState(false);
+
+  const loadMyBets = useCallback(async () => {
+    if (!user) {
+      setMyBets([]);
+      return;
+    }
+    try {
+      const list = await api.myBets();
+      setMyBets(list);
+    } catch {
+      // ignore
+    }
+  }, [user]);
+
+  useEffect(() => {
+    void loadMyBets();
+  }, [loadMyBets]);
 
   const loadMatches = useCallback(async (selectId?: number) => {
     const list = await api.matches();
@@ -110,7 +130,8 @@ export function MatchCenterView({ onNavigate, onToast }: MatchCenterViewProps) {
       setMatches((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
       if (updated.status === "finished") {
         setAutoPlay(false);
-        onToast(`경기 종료! ${updated.home_score} : ${updated.away_score}`, "success");
+        await Promise.all([refreshWallet(), loadMyBets()]);
+        onToast(`경기 종료! ${updated.home_score} : ${updated.away_score} (예측 정산 완료)`, "success");
       }
     } catch (err) {
       setAutoPlay(false);
@@ -118,7 +139,28 @@ export function MatchCenterView({ onNavigate, onToast }: MatchCenterViewProps) {
     } finally {
       setTicking(false);
     }
-  }, [activeMatch, onToast]);
+  }, [activeMatch, loadMyBets, onToast, refreshWallet]);
+
+  const handlePlaceBet = async () => {
+    if (!activeMatch) return;
+    if (!user) {
+      onOpenAuth();
+      return;
+    }
+    setPlacingBet(true);
+    try {
+      const res = await api.placeBet(activeMatch.id, pick, stake);
+      await Promise.all([refreshWallet(), loadMyBets()]);
+      onToast(
+        `예측 참여 완료! (${stake.toLocaleString()} P, 예상 환급 ${res.bet.potential_payout.toLocaleString()} P)`,
+        "success",
+      );
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "예측 참여에 실패했습니다.", "error");
+    } finally {
+      setPlacingBet(false);
+    }
+  };
 
   useEffect(() => {
     if (!autoPlay || !activeMatch || activeMatch.status === "finished" || ticking) return;
@@ -477,8 +519,8 @@ export function MatchCenterView({ onNavigate, onToast }: MatchCenterViewProps) {
                 <TrendingUp className="h-4 w-4 text-emerald-400" />
                 예측 슬립 (Bet Slip)
               </h2>
-              <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-400">
-                P3 정산 예정
+              <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
+                실시간 정산
               </span>
             </div>
 
@@ -553,12 +595,69 @@ export function MatchCenterView({ onNavigate, onToast }: MatchCenterViewProps) {
 
                 <button
                   type="button"
-                  onClick={() => onToast("배팅 체결 및 자동 정산은 P3 단계에서 연결됩니다.", "success")}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 text-xs font-extrabold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400"
+                  disabled={placingBet || activeMatch.status === "finished"}
+                  onClick={handlePlaceBet}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 text-xs font-extrabold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <Sparkles className="h-4 w-4" />
-                  예측 참여하기 (P3 예정)
+                  {placingBet ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                  {activeMatch.status === "finished"
+                    ? "종료된 경기입니다"
+                    : user
+                      ? "예측 참여하기"
+                      : "로그인하고 예측 참여하기"}
                 </button>
+              </div>
+            )}
+
+            {/* My Recent Bets */}
+            {user && (
+              <div className="mt-6 border-t border-slate-800 pt-4">
+                <div className="mb-2.5 flex items-center justify-between text-xs font-bold text-slate-300">
+                  <span>내 최근 예측 ({myBets.length})</span>
+                </div>
+                {myBets.length === 0 ? (
+                  <p className="py-4 text-center text-[11px] text-slate-500">아직 참여한 예측이 없습니다.</p>
+                ) : (
+                  <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
+                    {myBets.slice(0, 8).map((b) => (
+                      <div
+                        key={b.id}
+                        className="rounded-xl border border-slate-800/80 bg-[#0B0F17] p-2.5 text-[11px]"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-slate-300">
+                            {b.match.home_team.short_name ?? b.match.home_team.name} vs{" "}
+                            {b.match.away_team.short_name ?? b.match.away_team.name}
+                          </span>
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                              b.status === "won"
+                                ? "bg-emerald-500/15 text-emerald-400"
+                                : b.status === "lost"
+                                  ? "bg-rose-500/15 text-rose-400"
+                                  : "bg-amber-500/15 text-amber-300"
+                            }`}
+                          >
+                            {b.status === "won" ? "적중" : b.status === "lost" ? "미적중" : "진행 중"}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex items-center justify-between text-slate-400 tabular-nums">
+                          <span>
+                            {b.pick === "home" ? "홈 승" : b.pick === "draw" ? "무승부" : "원정 승"} (x
+                            {b.odds.toFixed(2)}) • {b.stake.toLocaleString()}P
+                          </span>
+                          <span className={b.status === "won" ? "font-bold text-emerald-400" : "text-slate-300"}>
+                            {b.status === "won"
+                              ? `+${b.payout.toLocaleString()}P`
+                              : b.status === "lost"
+                                ? "0P"
+                                : `예상 ${b.potential_payout.toLocaleString()}P`}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

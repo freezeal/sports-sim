@@ -34,7 +34,11 @@ function AppShell() {
         {!loading && !user && <WalletQuickBanner onOpenAuth={() => setAuthOpen(true)} />}
 
         {activeTab === "matches" && (
-          <MatchCenterView onNavigate={setActiveTab} onToast={showToast} />
+          <MatchCenterView
+            onNavigate={setActiveTab}
+            onOpenAuth={() => setAuthOpen(true)}
+            onToast={showToast}
+          />
         )}
         {activeTab === "scout" && <ScoutView />}
         {activeTab === "wallet" && (
