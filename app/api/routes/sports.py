@@ -1,18 +1,24 @@
-from fastapi import APIRouter, HTTPException, Query, status
+from typing import Any
+
+from fastapi import APIRouter, Body, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.api.deps import DbSession
-from app.domain.attributes import ATTRIBUTE_SETS
-from app.models import League, Player, Sport, Team
+from app.domain.attributes import ATTRIBUTE_SETS, attribute_set_for
+from app.domain.rating_engine import compute_rating_from_raw
+from app.models import League, Player, PlayerRating, Sport, Team
 from app.schemas.sports import (
     AttributeSetRead,
     LeagueRead,
     PlayerDetail,
+    PlayerRatingRead,
     SportRead,
     TeamDetail,
     TeamRead,
 )
+from app.services.adapters.base import AdapterError, ApiKeyMissing
+from app.services.sync import sync_league
 
 router = APIRouter(tags=["sports"])
 
@@ -85,3 +91,53 @@ def list_attribute_sets():
         )
         for s in ATTRIBUTE_SETS.values()
     ]
+
+
+@router.post("/leagues/{code}/sync")
+def sync_league_rosters(code: str, db: DbSession):
+    """무료 외부 API로 리그 구단/선수/감독 데이터를 동기화한다."""
+    league = db.scalar(select(League).options(joinedload(League.sport)).where(League.code == code.upper()))
+    if league is None:
+        raise _not_found("리그")
+    try:
+        result = sync_league(db, league)
+        db.commit()
+    except ApiKeyMissing as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    except AdapterError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+    return {
+        "league_code": result.league_code,
+        "source": result.source,
+        "teams_synced": result.teams_synced,
+        "players_synced": result.players_synced,
+    }
+
+
+@router.post("/players/{player_id}/recalculate", response_model=PlayerRatingRead)
+def recalculate_player_rating(player_id: int, raw_stats: dict[str, Any] = Body(...), db: DbSession = ...):
+    """원시 경기 기록으로 선수 능력치를 재계산해 저장한다."""
+    player = db.scalar(
+        select(Player)
+        .where(Player.id == player_id)
+        .options(joinedload(Player.team).joinedload(Team.league).joinedload(League.sport), selectinload(Player.ratings))
+    )
+    if player is None or player.team is None:
+        raise _not_found("선수")
+
+    league = player.team.league
+    attr_set = attribute_set_for(league.sport.code, player.position_group)
+    attrs, ovr = compute_rating_from_raw(attr_set.key, raw_stats)
+
+    rating = db.scalar(
+        select(PlayerRating).where(PlayerRating.player_id == player.id, PlayerRating.season == league.current_season)
+    )
+    if rating is None:
+        rating = PlayerRating(player_id=player.id, season=league.current_season, attribute_set=attr_set.key)
+    rating.attributes = attrs
+    rating.overall = ovr
+    rating.source = "manual"
+    db.add(rating)
+    db.commit()
+    db.refresh(rating)
+    return rating

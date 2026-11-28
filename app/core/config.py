@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     signup_bonus: int = 10_000
     relief_amount: int = 1_000  # 파산 구제금
     relief_threshold: int = 100  # 잔액이 이 값 미만일 때 구제 신청 가능
+    house_margin: float = 0.05  # 배당 마진 (5%)
+
+    # 외부 무료 API 키 (선택)
+    football_data_api_key: str | None = None
 
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:5173"]
 

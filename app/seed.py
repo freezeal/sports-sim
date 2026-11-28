@@ -17,7 +17,8 @@ from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal
 from app.domain.attributes import ATTRIBUTE_SETS, attribute_set_for, compute_overall, validate_attributes
-from app.models import League, Manager, Player, PlayerRating, Sport, SportCode, Team
+from app.models import League, Manager, Match, Player, PlayerRating, Sport, SportCode, Team
+from app.services.matches import create_soccer_match
 
 SPORTS = [
     (SportCode.SOCCER, "Soccer", "축구"),
@@ -206,6 +207,16 @@ def seed_demo(db: Session, seed: int = 42) -> int:
             )
             created += 1
     db.flush()
+
+    if db.scalar(select(func.count()).select_from(Match)) == 0:
+        soccer_leagues = db.scalars(
+            select(League).join(League.sport).where(Sport.code == SportCode.SOCCER).order_by(League.id)
+        ).all()
+        for lg in soccer_leagues[:2]:
+            lg_teams = db.scalars(select(Team).where(Team.league_id == lg.id).order_by(Team.id)).all()
+            if len(lg_teams) >= 4:
+                create_soccer_match(db, lg_teams[0].id, lg_teams[1].id)
+                create_soccer_match(db, lg_teams[2].id, lg_teams[3].id)
     return created
 
 

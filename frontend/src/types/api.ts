@@ -1,0 +1,197 @@
+export interface UserRead {
+  id: number;
+  email: string;
+  username: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface Token {
+  access_token: string;
+  token_type: string;
+}
+
+export interface WalletRead {
+  balance: number;
+  updated_at: string;
+}
+
+export type TransactionType =
+  | "signup_bonus"
+  | "bankruptcy_relief"
+  | "bet_stake"
+  | "bet_payout"
+  | "bet_refund"
+  | "simulation_fee"
+  | "minigame_reward"
+  | "shop_purchase"
+  | "asset_upkeep"
+  | "admin_adjust";
+
+export interface TransactionRead {
+  id: number;
+  type: TransactionType;
+  amount: number;
+  balance_after: number;
+  reference: string | null;
+  memo: string | null;
+  created_at: string;
+}
+
+export interface TransactionList {
+  items: TransactionRead[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface ReliefResponse {
+  transaction: TransactionRead;
+  balance: number;
+}
+
+export interface SportRead {
+  id: number;
+  code: "soccer" | "baseball" | "basketball" | string;
+  name: string;
+  name_ko: string;
+}
+
+export interface LeagueRead {
+  id: number;
+  code: string;
+  name: string;
+  name_ko: string;
+  country: string;
+  sport_code: string;
+  current_season: string;
+}
+
+export interface TeamRead {
+  id: number;
+  league_id: number;
+  name: string;
+  short_name: string | null;
+  city: string | null;
+  is_demo: boolean;
+}
+
+export interface PlayerRatingRead {
+  season: string;
+  attribute_set: string;
+  attributes: Record<string, number>;
+  overall: number;
+  source: string;
+}
+
+export interface PlayerRead {
+  id: number;
+  team_id: number | null;
+  name: string;
+  position: string;
+  position_group: string;
+  shirt_number: number | null;
+  nationality: string | null;
+  birth_date: string | null;
+  current_rating: PlayerRatingRead | null;
+}
+
+export interface PlayerDetail extends PlayerRead {
+  ratings: PlayerRatingRead[];
+}
+
+export interface ManagerRead {
+  id: number;
+  name: string;
+  nationality: string | null;
+  attributes: Record<string, number>;
+  overall: number;
+  source: string;
+}
+
+export interface TeamDetail extends TeamRead {
+  league: LeagueRead;
+  manager: ManagerRead | null;
+  players: PlayerRead[];
+}
+
+export interface AttributeDefRead {
+  key: string;
+  label_ko: string;
+  description: string;
+}
+
+export interface AttributeSetRead {
+  key: string;
+  label_ko: string;
+  attributes: AttributeDefRead[];
+}
+
+export type MatchStatus = "scheduled" | "live" | "finished";
+
+export interface MatchTeamBrief {
+  id: number;
+  name: string;
+  short_name: string | null;
+}
+
+export interface MatchLeagueBrief {
+  id: number;
+  code: string;
+  name_ko: string;
+}
+
+export interface MatchEventRead {
+  id: number;
+  minute: number;
+  event_type: string;
+  team_side: "home" | "away" | "neutral" | string;
+  player_id: number | null;
+  description: string;
+  created_at: string;
+}
+
+export interface OddsSnapshotRead {
+  minute: number;
+  home_odds: number;
+  draw_odds: number;
+  away_odds: number;
+  home_prob: number;
+  draw_prob: number;
+  away_prob: number;
+}
+
+export interface MatchRead {
+  id: number;
+  league: MatchLeagueBrief;
+  home_team: MatchTeamBrief;
+  away_team: MatchTeamBrief;
+  status: MatchStatus;
+  minute: number;
+  home_score: number;
+  away_score: number;
+  home_odds: number;
+  draw_odds: number;
+  away_odds: number;
+  created_at: string;
+}
+
+export interface MatchDetail extends MatchRead {
+  events: MatchEventRead[];
+  odds_snapshots: OddsSnapshotRead[];
+}
+
+export interface SimulationResponse {
+  home_team: { team_id: number; team_name: string; attack: number; defense: number; midfield: number };
+  away_team: { team_id: number; team_name: string; attack: number; defense: number; midfield: number };
+  iterations: number;
+  home_win_prob: number;
+  draw_prob: number;
+  away_win_prob: number;
+  home_odds: number;
+  draw_odds: number;
+  away_odds: number;
+  expected_home_goals: number;
+  expected_away_goals: number;
+  top_scores: { home_score: number; away_score: number; probability: number }[];
+}
