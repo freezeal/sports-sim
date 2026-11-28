@@ -10,6 +10,7 @@ import type {
   BetPick,
   BetPlaceResponse,
   BetRead,
+  FogTeamDetail,
   LeagueRead,
   MatchDetail,
   MatchRead,
@@ -18,6 +19,8 @@ import type {
   MinigameType,
   PlayerDetail,
   ReliefResponse,
+  ScoutProfileRead,
+  ScoutRunResult,
   ShopItemRead,
   SimulationResponse,
   SportRead,
@@ -184,4 +187,19 @@ export const api = {
       `/leagues/${encodeURIComponent(code)}/sync`,
       { method: "POST" },
     ),
+
+  // Scout RPG & Fog of War
+  scoutProfile: () => request<ScoutProfileRead>("/scout/profile"),
+  allocateScoutStat: (statKey: string, points = 1) =>
+    request<ScoutProfileRead>("/scout/profile/allocate", {
+      method: "POST",
+      body: JSON.stringify({ stat_key: statKey, points }),
+    }),
+  fogTeamDetail: (teamId: number) => request<FogTeamDetail>(`/scout/teams/${teamId}`),
+  toggleFollowTeam: (teamId: number) =>
+    request<{ team_id: number; is_followed: boolean }>(`/scout/teams/${teamId}/follow`, {
+      method: "POST",
+    }),
+  runScouting: (teamId: number) =>
+    request<ScoutRunResult>(`/scout/teams/${teamId}/run`, { method: "POST" }),
 };

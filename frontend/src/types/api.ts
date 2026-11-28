@@ -343,3 +343,74 @@ export interface AdminLeagueRow {
   teams: number;
   players: number;
 }
+
+export type ScoutStatus = "exact" | "approx" | "hidden";
+
+export interface ScoutStatsDict {
+  potential_eye: number;
+  current_eye: number;
+  tactical_iq: number;
+  intel: number;
+}
+
+export interface ScoutProfileRead {
+  level: number;
+  xp: number;
+  next_level_xp: number;
+  stat_points: number;
+  base: ScoutStatsDict;
+  item_bonuses: ScoutStatsDict;
+  total: ScoutStatsDict;
+}
+
+export interface FogPlayerRating {
+  season: string;
+  attribute_set: string;
+  attributes: Record<string, number> | null;
+  overall: number | null;
+  scout_status: ScoutStatus;
+}
+
+export interface FogPlayerRead {
+  id: number;
+  name: string;
+  position: string;
+  position_group: string;
+  shirt_number: number | null;
+  nationality: string | null;
+  current_rating: FogPlayerRating | null;
+}
+
+export interface FogManagerRead {
+  id: number;
+  name: string;
+  nationality: string | null;
+  scout_status: ScoutStatus;
+  attributes: Record<string, number> | null;
+  overall: number | null;
+}
+
+export interface FogTeamDetail {
+  id: number;
+  league_id: number;
+  name: string;
+  short_name: string | null;
+  is_demo: boolean;
+  is_followed: boolean;
+  scout_cost: number;
+  knowledge_coverage: number;
+  league: LeagueRead;
+  manager: FogManagerRead | null;
+  players: FogPlayerRead[];
+}
+
+export interface ScoutRunResult {
+  outcome: "success" | "fail";
+  cost: number;
+  balance: number;
+  revealed_players: number;
+  revealed_manager: boolean;
+  xp_gained: number;
+  levels_up: number;
+  message: string;
+}

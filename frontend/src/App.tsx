@@ -59,7 +59,9 @@ function AppShell() {
             onToast={showToast}
           />
         )}
-        {activeTab === "scout" && <ScoutView />}
+        {activeTab === "scout" && (
+          <ScoutView onOpenAuth={() => setAuthOpen(true)} onToast={showToast} />
+        )}
         {activeTab === "wallet" && (
           <WalletView onOpenAuth={() => setAuthOpen(true)} onToast={showToast} />
         )}
