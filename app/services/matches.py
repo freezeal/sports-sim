@@ -12,6 +12,7 @@ from app.domain.soccer_engine import (
     TeamStrength,
     advance_soccer_ticks,
     compute_team_strength,
+    perturb_strength_by_coverage,
     simulate_soccer_match,
 )
 from app.models import (
@@ -24,6 +25,7 @@ from app.models import (
     Team,
 )
 from app.services.bets import settle_match_bets
+from app.services.scout import get_team_knowledge_coverage
 
 
 class MatchError(Exception):
@@ -87,6 +89,10 @@ def create_soccer_match(
         home_odds=summary.home_odds,
         draw_odds=summary.draw_odds,
         away_odds=summary.away_odds,
+        over_2_5_odds=summary.over_2_5_odds,
+        under_2_5_odds=summary.under_2_5_odds,
+        btts_yes_odds=summary.btts_yes_odds,
+        btts_no_odds=summary.btts_no_odds,
         seed=match_seed,
     )
     db.add(match)
@@ -178,6 +184,10 @@ def tick_soccer_match(db: Session, match_id: int, step_minutes: int = 5) -> Matc
     match.home_odds = summary.home_odds
     match.draw_odds = summary.draw_odds
     match.away_odds = summary.away_odds
+    match.over_2_5_odds = summary.over_2_5_odds
+    match.under_2_5_odds = summary.under_2_5_odds
+    match.btts_yes_odds = summary.btts_yes_odds
+    match.btts_no_odds = summary.btts_no_odds
 
     db.add(
         OddsSnapshot(
@@ -204,7 +214,8 @@ def run_user_simulation(
     home_score: int = 0,
     away_score: int = 0,
     iterations: int = 2000,
-) -> tuple[TeamStrength, TeamStrength, SimulationSummary]:
+    user_id: int | None = None,
+) -> tuple[TeamStrength, TeamStrength, SimulationSummary, dict]:
     if home_team_id == away_team_id:
         raise MatchError("홈 팀과 원정 팀은 서로 달라야 합니다.")
 
@@ -215,13 +226,119 @@ def run_user_simulation(
 
     h_str = compute_team_strength(home)
     a_str = compute_team_strength(away)
+
+    if user_id is not None:
+        h_cov = get_team_knowledge_coverage(db, user_id, home)
+        a_cov = get_team_knowledge_coverage(db, user_id, away)
+        avg_cov = round((h_cov + a_cov) / 2)
+        rng = random.SystemRandom()
+        h_sim = perturb_strength_by_coverage(h_str, h_cov, rng)
+        a_sim = perturb_strength_by_coverage(a_str, a_cov, rng)
+    else:
+        h_cov, a_cov, avg_cov = 100, 100, 100
+        h_sim, a_sim = h_str, a_str
+
+    uncertainty_pct = round((100 - avg_cov) * 0.18)
+    confidence_label = (
+        "정밀 예측" if avg_cov >= 70 else "보통 신뢰도" if avg_cov >= 30 else "불확실성 높음 (스카우팅 필요)"
+    )
+
     summary = simulate_soccer_match(
-        h_str,
-        a_str,
+        h_sim,
+        a_sim,
         minute=minute,
         home_score=home_score,
         away_score=away_score,
         iterations=iterations,
         margin=get_settings().house_margin,
     )
-    return h_str, a_str, summary
+    meta = {
+        "home_coverage": h_cov,
+        "away_coverage": a_cov,
+        "uncertainty_pct": uncertainty_pct,
+        "confidence_label": confidence_label,
+    }
+    return h_str, a_str, summary, meta
+
+
+def generate_league_round(db: Session, league_code: str) -> list[Match]:
+    """해당 축구 리그 팀들을 랜덤 짝지어 1개 라운드 경기를 일괄 생성한다."""
+    league = db.scalar(
+        select(League).options(joinedload(League.sport)).where(League.code == league_code.upper())
+    )
+    if league is None:
+        raise MatchError("리그를 찾을 수 없습니다.")
+    if league.sport.code != "soccer":
+        raise MatchError("현재 라운드 자동 편성은 축구 리그만 지원합니다.")
+
+    teams = list(db.scalars(select(Team).where(Team.league_id == league.id)).all())
+    if len(teams) < 2:
+        raise MatchError("경기를 편성할 팀이 부족합니다.")
+
+    random.SystemRandom().shuffle(teams)
+    created: list[Match] = []
+    for i in range(0, len(teams) - 1, 2):
+        m = create_soccer_match(db, teams[i].id, teams[i + 1].id)
+        created.append(m)
+    db.flush()
+    return created
+
+
+def compute_league_standings(db: Session, league_code: str) -> list[dict]:
+    """종료된 가상 경기 결과를 바탕으로 리그 순위표를 집계한다."""
+    league = db.scalar(select(League).where(League.code == league_code.upper()))
+    if league is None:
+        raise MatchError("리그를 찾을 수 없습니다.")
+
+    teams = list(db.scalars(select(Team).where(Team.league_id == league.id).order_by(Team.name)).all())
+    table: dict[int, dict] = {
+        t.id: {
+            "team_id": t.id,
+            "team_name": t.name,
+            "short_name": t.short_name,
+            "played": 0,
+            "won": 0,
+            "drawn": 0,
+            "lost": 0,
+            "gf": 0,
+            "ga": 0,
+            "gd": 0,
+            "points": 0,
+        }
+        for t in teams
+    }
+
+    finished = db.scalars(
+        select(Match).where(Match.league_id == league.id, Match.status == MatchStatus.FINISHED)
+    ).all()
+    for m in finished:
+        if m.home_team_id not in table or m.away_team_id not in table:
+            continue
+        h, a = table[m.home_team_id], table[m.away_team_id]
+        h["played"] += 1
+        a["played"] += 1
+        h["gf"] += m.home_score
+        h["ga"] += m.away_score
+        a["gf"] += m.away_score
+        a["ga"] += m.home_score
+        if m.home_score > m.away_score:
+            h["won"] += 1
+            h["points"] += 3
+            a["lost"] += 1
+        elif m.home_score < m.away_score:
+            a["won"] += 1
+            a["points"] += 3
+            h["lost"] += 1
+        else:
+            h["drawn"] += 1
+            a["drawn"] += 1
+            h["points"] += 1
+            a["points"] += 1
+
+    rows = list(table.values())
+    for r in rows:
+        r["gd"] = r["gf"] - r["ga"]
+    rows.sort(key=lambda r: (-r["points"], -r["gd"], -r["gf"], r["team_name"]))
+    for idx, r in enumerate(rows, start=1):
+        r["rank"] = idx
+    return rows

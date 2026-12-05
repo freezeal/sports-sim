@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Activity,
   BarChart3,
+  CalendarPlus,
   FastForward,
   Flame,
   Loader2,
@@ -10,10 +11,20 @@ import {
   Plus,
   Sparkles,
   TrendingUp,
+  Trophy,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
-import type { BetRead, LeagueRead, MatchDetail, MatchRead, SimulationResponse, TeamRead } from "../types/api";
+import type {
+  BetPick,
+  BetRead,
+  LeagueRead,
+  MatchDetail,
+  MatchRead,
+  SimulationResponse,
+  StandingRow,
+  TeamRead,
+} from "../types/api";
 import type { NavTab } from "./Header";
 import { PitchView } from "./PitchView";
 
@@ -40,12 +51,14 @@ export function MatchCenterView({ onNavigate, onOpenAuth, onToast }: MatchCenter
   const [creating, setCreating] = useState(false);
 
   // Bet slip & User simulation
-  const [pick, setPick] = useState<"home" | "draw" | "away">("home");
+  const [pick, setPick] = useState<BetPick>("home");
   const [stake, setStake] = useState<number>(1000);
   const [placingBet, setPlacingBet] = useState(false);
   const [myBets, setMyBets] = useState<BetRead[]>([]);
   const [simResult, setSimResult] = useState<SimulationResponse | null>(null);
   const [simLoading, setSimLoading] = useState(false);
+  const [standings, setStandings] = useState<StandingRow[]>([]);
+  const [showStandings, setShowStandings] = useState(false);
 
   const loadMyBets = useCallback(async () => {
     if (!user) {
@@ -87,14 +100,29 @@ export function MatchCenterView({ onNavigate, onOpenAuth, onToast }: MatchCenter
 
   useEffect(() => {
     if (!newLeague) return;
-    api.leagueTeams(newLeague).then((tms) => {
+    Promise.all([api.leagueTeams(newLeague), api.leagueStandings(newLeague)]).then(([tms, st]) => {
       setLeagueTeams(tms);
+      setStandings(st);
       if (tms.length >= 2) {
         setHomeId(tms[0].id);
         setAwayId(tms[1].id);
       }
     });
   }, [newLeague]);
+
+  const handleGenerateRound = async () => {
+    if (!newLeague) return;
+    setCreating(true);
+    try {
+      const res = await api.generateRound(newLeague);
+      await loadMatches(res.match_ids[0]);
+      onToast(`${res.league_code} 라운드 ${res.created_count}경기 일괄 편성 완료!`, "success");
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "라운드 편성 실패", "error");
+    } finally {
+      setCreating(false);
+    }
+  };
 
   const handleSelectMatch = async (matchId: number) => {
     setAutoPlay(false);
@@ -130,8 +158,10 @@ export function MatchCenterView({ onNavigate, onOpenAuth, onToast }: MatchCenter
       setMatches((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
       if (updated.status === "finished") {
         setAutoPlay(false);
+        const st = await api.leagueStandings(updated.league.code);
+        setStandings(st);
         await Promise.all([refreshWallet(), loadMyBets()]);
-        onToast(`경기 종료! ${updated.home_score} : ${updated.away_score} (예측 정산 완료)`, "success");
+        onToast(`경기 종료! ${updated.home_score} : ${updated.away_score} (예측 정산 & 순위 반영)`, "success");
       }
     } catch (err) {
       setAutoPlay(false);
@@ -191,13 +221,29 @@ export function MatchCenterView({ onNavigate, onOpenAuth, onToast }: MatchCenter
     }
   };
 
-  const selectedOdds = activeMatch
-    ? pick === "home"
-      ? activeMatch.home_odds
-      : pick === "draw"
-        ? activeMatch.draw_odds
-        : activeMatch.away_odds
-    : 1;
+  const oddsMap: Record<BetPick, number> = activeMatch
+    ? {
+        home: activeMatch.home_odds,
+        draw: activeMatch.draw_odds,
+        away: activeMatch.away_odds,
+        over_2_5: activeMatch.over_2_5_odds,
+        under_2_5: activeMatch.under_2_5_odds,
+        btts_yes: activeMatch.btts_yes_odds,
+        btts_no: activeMatch.btts_no_odds,
+      }
+    : { home: 1, draw: 1, away: 1, over_2_5: 1, under_2_5: 1, btts_yes: 1, btts_no: 1 };
+
+  const selectedOdds = oddsMap[pick];
+
+  const pickLabel = (p: BetPick, match?: MatchRead | null) => {
+    if (p === "home") return `${match?.home_team.name ?? "홈"} 승`;
+    if (p === "away") return `${match?.away_team.name ?? "원정"} 승`;
+    if (p === "draw") return "무승부";
+    if (p === "over_2_5") return "2.5골 오버";
+    if (p === "under_2_5") return "2.5골 언더";
+    if (p === "btts_yes") return "양팀 득점 (Yes)";
+    return "양팀 무득점 포함 (No)";
+  };
 
   if (loading) {
     return (
@@ -276,7 +322,61 @@ export function MatchCenterView({ onNavigate, onOpenAuth, onToast }: MatchCenter
             {creating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
             새 경기 생성
           </button>
+
+          <button
+            onClick={handleGenerateRound}
+            disabled={creating}
+            className="flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/10 px-3.5 py-2 font-semibold text-sky-300 transition hover:bg-sky-500/20 disabled:opacity-60"
+          >
+            <CalendarPlus className="h-3.5 w-3.5" />
+            라운드 일괄 편성
+          </button>
+
+          <button
+            onClick={() => setShowStandings((v) => !v)}
+            className={`ml-auto flex items-center gap-1.5 rounded-xl border px-3.5 py-2 font-semibold transition ${
+              showStandings
+                ? "border-amber-400 bg-amber-400/15 text-amber-300"
+                : "border-slate-700 bg-[#0B0F17] text-slate-300 hover:text-white"
+            }`}
+          >
+            <Trophy className="h-3.5 w-3.5" />
+            {newLeague} 순위표
+          </button>
         </div>
+
+        {showStandings && (
+          <div className="mt-4 overflow-x-auto rounded-xl border border-slate-800 bg-[#0B0F17] p-3.5 text-xs">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b border-slate-800 text-slate-400">
+                  <th className="pb-2">#</th>
+                  <th className="pb-2">구단</th>
+                  <th className="pb-2 text-center">경기</th>
+                  <th className="pb-2 text-center">승</th>
+                  <th className="pb-2 text-center">무</th>
+                  <th className="pb-2 text-center">패</th>
+                  <th className="pb-2 text-center">득실</th>
+                  <th className="pb-2 text-right">승점</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60 tabular-nums">
+                {standings.map((row) => (
+                  <tr key={row.team_id}>
+                    <td className="py-2 font-bold text-slate-400">{row.rank}</td>
+                    <td className="py-2 font-semibold text-white">{row.team_name}</td>
+                    <td className="py-2 text-center text-slate-300">{row.played}</td>
+                    <td className="py-2 text-center text-emerald-400">{row.won}</td>
+                    <td className="py-2 text-center text-slate-400">{row.drawn}</td>
+                    <td className="py-2 text-center text-rose-400">{row.lost}</td>
+                    <td className="py-2 text-center text-slate-300">{row.gd > 0 ? `+${row.gd}` : row.gd}</td>
+                    <td className="py-2 text-right font-black text-amber-400">{row.points}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Main Split */}
@@ -431,6 +531,31 @@ export function MatchCenterView({ onNavigate, onOpenAuth, onToast }: MatchCenter
                     </button>
                   ))}
                 </div>
+
+                {/* Extended Markets: Over/Under 2.5 & BTTS */}
+                <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {(
+                    [
+                      { key: "over_2_5", label: "2.5골 오버", val: activeMatch.over_2_5_odds },
+                      { key: "under_2_5", label: "2.5골 언더", val: activeMatch.under_2_5_odds },
+                      { key: "btts_yes", label: "양팀 득점 Y", val: activeMatch.btts_yes_odds },
+                      { key: "btts_no", label: "양팀 득점 N", val: activeMatch.btts_no_odds },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.key}
+                      onClick={() => setPick(opt.key)}
+                      className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs transition ${
+                        pick === opt.key
+                          ? "border-emerald-400 bg-emerald-500/20 text-white"
+                          : "border-slate-800 bg-[#131A26] text-slate-300 hover:border-slate-700"
+                      }`}
+                    >
+                      <span className="text-[11px] text-slate-400">{opt.label}</span>
+                      <span className="font-bold text-amber-400 tabular-nums">{opt.val.toFixed(2)}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* User Simulation Output */}
@@ -440,6 +565,16 @@ export function MatchCenterView({ onNavigate, onOpenAuth, onToast }: MatchCenter
                     <span className="flex items-center gap-1.5 font-bold text-amber-300">
                       <BarChart3 className="h-4 w-4" />
                       내 시뮬레이션 결과 ({simResult.iterations.toLocaleString()}회)
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                        simResult.uncertainty_pct <= 5
+                          ? "bg-emerald-500/15 text-emerald-400"
+                          : "bg-rose-500/15 text-rose-300"
+                      }`}
+                    >
+                      {simResult.confidence_label} (±{simResult.uncertainty_pct}% 오차 • 파악률{" "}
+                      {simResult.home_coverage}% / {simResult.away_coverage}%)
                     </span>
                     <span className="text-slate-400 tabular-nums">
                       기대 득점: <strong className="text-white">{simResult.expected_home_goals}</strong> :{" "}
@@ -531,13 +666,7 @@ export function MatchCenterView({ onNavigate, onOpenAuth, onToast }: MatchCenter
                     {activeMatch.league.code} • {activeMatch.home_team.name} vs {activeMatch.away_team.name}
                   </div>
                   <div className="mt-1.5 flex items-center justify-between">
-                    <span className="text-sm font-bold text-white">
-                      {pick === "home"
-                        ? `${activeMatch.home_team.name} 승`
-                        : pick === "away"
-                          ? `${activeMatch.away_team.name} 승`
-                          : "무승부"}
-                    </span>
+                    <span className="text-sm font-bold text-white">{pickLabel(pick, activeMatch)}</span>
                     <span className="rounded-lg bg-emerald-500/15 px-2.5 py-1 text-sm font-black text-emerald-400 tabular-nums">
                       x{selectedOdds.toFixed(2)}
                     </span>
@@ -643,8 +772,7 @@ export function MatchCenterView({ onNavigate, onOpenAuth, onToast }: MatchCenter
                         </div>
                         <div className="mt-1 flex items-center justify-between text-slate-400 tabular-nums">
                           <span>
-                            {b.pick === "home" ? "홈 승" : b.pick === "draw" ? "무승부" : "원정 승"} (x
-                            {b.odds.toFixed(2)}) • {b.stake.toLocaleString()}P
+                            {pickLabel(b.pick, b.match)} (x{b.odds.toFixed(2)}) • {b.stake.toLocaleString()}P
                           </span>
                           <span className={b.status === "won" ? "font-bold text-emerald-400" : "text-slate-300"}>
                             {b.status === "won"

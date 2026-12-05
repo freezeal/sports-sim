@@ -24,6 +24,7 @@ import type {
   ShopItemRead,
   SimulationResponse,
   SportRead,
+  StandingRow,
   TeamDetail,
   TeamRead,
   Token,
@@ -114,6 +115,13 @@ export const api = {
   sports: () => request<SportRead[]>("/sports"),
   leagues: (sport?: string) => request<LeagueRead[]>(sport ? `/leagues?sport=${sport}` : "/leagues"),
   leagueTeams: (code: string) => request<TeamRead[]>(`/leagues/${encodeURIComponent(code)}/teams`),
+  leagueStandings: (code: string) =>
+    request<StandingRow[]>(`/leagues/${encodeURIComponent(code)}/standings`),
+  generateRound: (code: string) =>
+    request<{ league_code: string; created_count: number; match_ids: number[] }>(
+      `/leagues/${encodeURIComponent(code)}/rounds/generate`,
+      { method: "POST" },
+    ),
   teamDetail: (teamId: number) => request<TeamDetail>(`/teams/${teamId}`),
   playerDetail: (playerId: number) => request<PlayerDetail>(`/players/${playerId}`),
   attributeMeta: () => request<AttributeSetRead[]>("/meta/attributes"),
@@ -179,6 +187,10 @@ export const api = {
       body: JSON.stringify({ amount, memo }),
     }),
   adminMatches: () => request<AdminMatchRow[]>("/admin/matches"),
+  adminDeleteMatch: (matchId: number) =>
+    request<{ deleted_match_id: number; refunded_bets: number }>(`/admin/matches/${matchId}`, {
+      method: "DELETE",
+    }),
   adminBets: () => request<AdminBetRow[]>("/admin/bets"),
   adminTransactions: () => request<AdminTransactionRow[]>("/admin/transactions"),
   adminLeagues: () => request<AdminLeagueRow[]>("/admin/leagues-summary"),

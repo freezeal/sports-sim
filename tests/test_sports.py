@@ -9,10 +9,10 @@ def test_list_sports_and_leagues(client, seeded):
 
     leagues = client.get("/api/v1/leagues").json()
     assert {lg["code"] for lg in leagues} == {
-        "EPL", "SERIE_A", "BUNDESLIGA", "LA_LIGA", "MLB", "KBO", "NPB", "NBA", "KBL"
+        "EPL", "SERIE_A", "BUNDESLIGA", "LA_LIGA", "K_LEAGUE", "MLB", "KBO", "NPB", "NBA", "KBL"
     }
     soccer = client.get("/api/v1/leagues?sport=soccer").json()
-    assert len(soccer) == 4 and all(lg["sport_code"] == "soccer" for lg in soccer)
+    assert len(soccer) == 5 and all(lg["sport_code"] == "soccer" for lg in soccer)
 
 
 def test_league_teams_and_team_detail(client, seeded):
@@ -47,8 +47,8 @@ def test_seed_is_idempotent(session_factory, seeded):
         seed_reference(s)
         assert seed_demo(s) == 0
         s.commit()
-        assert s.scalar(select(func.count()).select_from(League)) == 9
-        assert s.scalar(select(func.count()).select_from(Team)) == 36
+        assert s.scalar(select(func.count()).select_from(League)) == 10
+        assert s.scalar(select(func.count()).select_from(Team)) == 40
 
 
 def test_meta_attributes(client):

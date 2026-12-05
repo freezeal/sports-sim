@@ -65,6 +65,7 @@ LEAGUES = [
                {"football_data": "BL1", "api_football": 78}),
     LeagueSeed("LA_LIGA", SportCode.SOCCER, "LaLiga", "라리가", "Spain", "2026-27",
                {"football_data": "PD", "api_football": 140}),
+    LeagueSeed("K_LEAGUE", SportCode.SOCCER, "K League 1", "K리그1", "South Korea", "2026"),
     LeagueSeed("MLB", SportCode.BASEBALL, "Major League Baseball", "메이저리그", "USA", "2026",
                {"mlb_stats_sport_id": 1}),
     LeagueSeed("KBO", SportCode.BASEBALL, "KBO League", "KBO 리그", "South Korea", "2026"),
@@ -91,6 +92,7 @@ DEMO_TEAMS: dict[str, list[str]] = {
     "SERIE_A": ["AC Valmonte", "Portorosa Calcio", "San Lucio", "Castelverde FC"],
     "BUNDESLIGA": ["FC Nordheim", "SV Weisstal", "Bergstadt 04", "Rheinfeld SC"],
     "LA_LIGA": ["CD Villaserra", "Puerto Azul CF", "Real Montealto", "UD San Roque"],
+    "K_LEAGUE": ["서울 유나이티드 FC", "울산 블루윙즈", "전북 그린워리어스", "포항 파이터즈"],
     "MLB": ["Bay City Comets", "Lakeview Foxes", "Iron Hill Miners", "Desert Springs Suns"],
     "KBO": ["한빛 레이더스", "서해 마린스", "동백 피닉스", "백두 베어스"],
     "NPB": ["Sakuragawa Herons", "Kitahama Owls", "Minato Sharks", "Aoba Cranes"],
@@ -138,8 +140,8 @@ NAME_POOLS: dict[str, tuple[list[str], list[str], str]] = {
               "Diego", "Jonas", "Elias", "Samuel"],
              "given_first"),
 }
-LEAGUE_NAME_POOL = {"KBO": "ko", "KBL": "ko", "NPB": "ja"}
-LEAGUE_NATIONALITY = {"KBO": "South Korea", "KBL": "South Korea", "NPB": "Japan"}
+LEAGUE_NAME_POOL = {"K_LEAGUE": "ko", "KBO": "ko", "KBL": "ko", "NPB": "ja"}
+LEAGUE_NATIONALITY = {"K_LEAGUE": "South Korea", "KBO": "South Korea", "KBL": "South Korea", "NPB": "Japan"}
 
 
 def _clamp(v: float) -> int:

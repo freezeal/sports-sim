@@ -1,11 +1,14 @@
 from dataclasses import asdict
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.api.deps import DbSession
-from app.models import League, Match, MatchStatus
+from app.core.config import get_settings
+from app.core.security import decode_access_token
+from app.models import League, Match, MatchEvent, MatchStatus, User
 from app.schemas.matches import (
     MatchCreate,
     MatchDetail,
@@ -18,6 +21,19 @@ from app.services import matches as match_service
 
 router = APIRouter(tags=["matches"])
 
+_optional_oauth2 = OAuth2PasswordBearer(
+    tokenUrl=f"{get_settings().api_prefix}/auth/login", auto_error=False
+)
+
+
+def _get_optional_user(db: DbSession, token: str | None = Depends(_optional_oauth2)) -> User | None:
+    if not token:
+        return None
+    sub = decode_access_token(token)
+    if sub is None or not sub.isdigit():
+        return None
+    return db.get(User, int(sub))
+
 
 def _load_match_read(db: DbSession, match_id: int) -> Match:
     match = db.scalar(
@@ -27,7 +43,7 @@ def _load_match_read(db: DbSession, match_id: int) -> Match:
             joinedload(Match.league),
             joinedload(Match.home_team),
             joinedload(Match.away_team),
-            selectinload(Match.events),
+            selectinload(Match.events).joinedload(MatchEvent.player),
             selectinload(Match.odds_snapshots),
         )
     )
@@ -89,10 +105,14 @@ def tick_match(match_id: int, payload: MatchTickRequest, db: DbSession):
 
 
 @router.post("/simulations/soccer", response_model=SimulationResponse)
-def run_soccer_simulation(payload: SimulationRequest, db: DbSession):
-    """사용자 '내 시뮬레이션' API. 실제 경기와 무관한 예측 도구."""
+def run_soccer_simulation(
+    payload: SimulationRequest,
+    db: DbSession,
+    user: User | None = Depends(_get_optional_user),
+):
+    """사용자 '내 시뮬레이션' API. 스카우팅 파악률에 따라 신뢰도(오차 범위)가 달라진다."""
     try:
-        h_str, a_str, summary = match_service.run_user_simulation(
+        h_str, a_str, summary, meta = match_service.run_user_simulation(
             db,
             payload.home_team_id,
             payload.away_team_id,
@@ -100,6 +120,7 @@ def run_soccer_simulation(payload: SimulationRequest, db: DbSession):
             home_score=payload.home_score,
             away_score=payload.away_score,
             iterations=payload.iterations,
+            user_id=user.id if user else None,
         )
     except match_service.MatchError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
@@ -114,7 +135,15 @@ def run_soccer_simulation(payload: SimulationRequest, db: DbSession):
         home_odds=summary.home_odds,
         draw_odds=summary.draw_odds,
         away_odds=summary.away_odds,
+        over_2_5_odds=summary.over_2_5_odds,
+        under_2_5_odds=summary.under_2_5_odds,
+        btts_yes_odds=summary.btts_yes_odds,
+        btts_no_odds=summary.btts_no_odds,
         expected_home_goals=summary.expected_home_goals,
         expected_away_goals=summary.expected_away_goals,
+        home_coverage=meta["home_coverage"],
+        away_coverage=meta["away_coverage"],
+        uncertainty_pct=meta["uncertainty_pct"],
+        confidence_label=meta["confidence_label"],
         top_scores=[asdict(s) for s in summary.top_scores],
     )

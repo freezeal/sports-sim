@@ -17,6 +17,10 @@ class BetPick(StrEnum):
     HOME = "home"
     DRAW = "draw"
     AWAY = "away"
+    OVER_2_5 = "over_2_5"
+    UNDER_2_5 = "under_2_5"
+    BTTS_YES = "btts_yes"
+    BTTS_NO = "btts_no"
 
 
 class BetStatus(StrEnum):
@@ -38,7 +42,7 @@ class Bet(Base):
         Enum(
             BetPick,
             native_enum=False,
-            length=10,
+            length=16,
             values_callable=lambda e: [m.value for m in e],
             validate_strings=True,
         )

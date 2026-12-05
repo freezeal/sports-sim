@@ -148,6 +148,7 @@ export interface MatchEventRead {
   event_type: string;
   team_side: "home" | "away" | "neutral" | string;
   player_id: number | null;
+  player_name?: string | null;
   description: string;
   created_at: string;
 }
@@ -174,6 +175,10 @@ export interface MatchRead {
   home_odds: number;
   draw_odds: number;
   away_odds: number;
+  over_2_5_odds: number;
+  under_2_5_odds: number;
+  btts_yes_odds: number;
+  btts_no_odds: number;
   created_at: string;
 }
 
@@ -192,12 +197,35 @@ export interface SimulationResponse {
   home_odds: number;
   draw_odds: number;
   away_odds: number;
+  over_2_5_odds: number;
+  under_2_5_odds: number;
+  btts_yes_odds: number;
+  btts_no_odds: number;
   expected_home_goals: number;
   expected_away_goals: number;
+  home_coverage: number;
+  away_coverage: number;
+  uncertainty_pct: number;
+  confidence_label: string;
   top_scores: { home_score: number; away_score: number; probability: number }[];
 }
 
-export type BetPick = "home" | "draw" | "away";
+export interface StandingRow {
+  rank: number;
+  team_id: number;
+  team_name: string;
+  short_name: string | null;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  gf: number;
+  ga: number;
+  gd: number;
+  points: number;
+}
+
+export type BetPick = "home" | "draw" | "away" | "over_2_5" | "under_2_5" | "btts_yes" | "btts_no";
 export type BetStatus = "pending" | "won" | "lost" | "refunded";
 
 export interface BetRead {

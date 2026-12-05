@@ -24,19 +24,36 @@ class BetError(Exception):
 
 
 def _pick_odds(match: Match, pick: BetPick) -> float:
+    mapping = {
+        BetPick.HOME: match.home_odds,
+        BetPick.DRAW: match.draw_odds,
+        BetPick.AWAY: match.away_odds,
+        BetPick.OVER_2_5: match.over_2_5_odds,
+        BetPick.UNDER_2_5: match.under_2_5_odds,
+        BetPick.BTTS_YES: match.btts_yes_odds,
+        BetPick.BTTS_NO: match.btts_no_odds,
+    }
+    return mapping[pick]
+
+
+def _is_winning_bet(match: Match, pick: BetPick) -> bool:
+    total_goals = match.home_score + match.away_score
+    both_scored = match.home_score >= 1 and match.away_score >= 1
     if pick == BetPick.HOME:
-        return match.home_odds
+        return match.home_score > match.away_score
     if pick == BetPick.DRAW:
-        return match.draw_odds
-    return match.away_odds
-
-
-def _winning_pick(match: Match) -> BetPick:
-    if match.home_score > match.away_score:
-        return BetPick.HOME
-    if match.home_score < match.away_score:
-        return BetPick.AWAY
-    return BetPick.DRAW
+        return match.home_score == match.away_score
+    if pick == BetPick.AWAY:
+        return match.home_score < match.away_score
+    if pick == BetPick.OVER_2_5:
+        return total_goals >= 3
+    if pick == BetPick.UNDER_2_5:
+        return total_goals <= 2
+    if pick == BetPick.BTTS_YES:
+        return both_scored
+    if pick == BetPick.BTTS_NO:
+        return not both_scored
+    return False
 
 
 def place_bet(db: Session, user: User, match_id: int, pick: BetPick, stake: int) -> tuple[Bet, int]:
@@ -93,12 +110,11 @@ def settle_match_bets(db: Session, match: Match) -> int:
     if not pending:
         return 0
 
-    winner = _winning_pick(match)
     now = utcnow()
     settled = 0
 
     for bet in pending:
-        if bet.pick == winner:
+        if _is_winning_bet(match, bet.pick):
             bet.status = BetStatus.WON
             bet.payout = bet.potential_payout
             bet.settled_at = now

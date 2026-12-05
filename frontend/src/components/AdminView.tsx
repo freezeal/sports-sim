@@ -5,6 +5,7 @@ import {
   Loader2,
   RefreshCw,
   ShieldCheck,
+  Trash2,
   TrendingUp,
   Trophy,
   Users,
@@ -86,6 +87,20 @@ export function AdminView({ onToast }: { onToast: (msg: string, tone?: "success"
       onToast(err instanceof Error ? err.message : "동기화 실패", "error");
     } finally {
       setSyncingCode(null);
+    }
+  };
+
+  const handleDeleteMatch = async (matchId: number) => {
+    try {
+      const res = await api.adminDeleteMatch(matchId);
+      await Promise.all([loadAll(), refreshWallet()]);
+      onToast(
+        `경기 #${res.deleted_match_id} 삭제 완료` +
+          (res.refunded_bets > 0 ? ` (미정산 베팅 ${res.refunded_bets}건 환불)` : ""),
+        "success",
+      );
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "경기 삭제 실패", "error");
     }
   };
 
@@ -274,6 +289,7 @@ export function AdminView({ onToast }: { onToast: (msg: string, tone?: "success"
                   <th className="pb-2.5">스코어</th>
                   <th className="pb-2.5">배당 (홈/무/원정)</th>
                   <th className="pb-2.5">Seed</th>
+                  <th className="pb-2.5 text-right">관리</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -296,6 +312,15 @@ export function AdminView({ onToast }: { onToast: (msg: string, tone?: "success"
                       {m.home_odds} / {m.draw_odds} / {m.away_odds}
                     </td>
                     <td className="py-2.5 font-mono text-[11px] text-slate-500">{m.seed}</td>
+                    <td className="py-2.5 text-right">
+                      <button
+                        onClick={() => void handleDeleteMatch(m.id)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-400 hover:bg-rose-500/25"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        삭제
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>

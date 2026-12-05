@@ -257,6 +257,19 @@ def run_scouting(
     }
 
 
+def get_team_knowledge_coverage(db: Session, user_id: int | None, team: Team) -> int:
+    """유저가 해당 구단의 선수/감독을 몇 % 스카우팅했는지(0~100) 반환."""
+    if user_id is None:
+        return 0
+    total_targets = len(team.players) + (1 if team.manager else 0)
+    if total_targets == 0:
+        return 0
+    reveals = db.scalars(
+        select(ScoutReveal).where(ScoutReveal.user_id == user_id, ScoutReveal.team_id == team.id)
+    ).all()
+    return min(100, round((len(reveals) / total_targets) * 100))
+
+
 def _noisy_dict(attrs: dict[str, int], seed: int) -> dict[str, int]:
     rng = random.Random(seed)
     return {k: max(20, min(99, v + rng.randint(-6, 6))) for k, v in attrs.items()}

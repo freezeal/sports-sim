@@ -42,6 +42,10 @@ class SimulationSummary:
     home_odds: float
     draw_odds: float
     away_odds: float
+    over_2_5_odds: float
+    under_2_5_odds: float
+    btts_yes_odds: float
+    btts_no_odds: float
     expected_home_goals: float
     expected_away_goals: float
     top_scores: list[ScorelineProb]
@@ -148,6 +152,25 @@ def _prob_to_odds(prob: float, margin: float) -> float:
     return round(max(1.05, min(35.0, odds)), 2)
 
 
+def perturb_strength_by_coverage(
+    strength: TeamStrength, coverage_pct: int, rng: random.Random
+) -> TeamStrength:
+    """스카우팅 정보 파악률이 낮을수록 시뮬레이션 입력 전력에 불확실성(노이즈)을 반영한다."""
+    if coverage_pct >= 100:
+        return strength
+    sigma = (100 - max(0, coverage_pct)) * 0.14
+    return TeamStrength(
+        team_id=strength.team_id,
+        team_name=strength.team_name,
+        attack=max(25.0, min(99.0, strength.attack + rng.gauss(0, sigma))),
+        defense=max(25.0, min(99.0, strength.defense + rng.gauss(0, sigma))),
+        midfield=max(25.0, min(99.0, strength.midfield + rng.gauss(0, sigma))),
+        goalkeeping=strength.goalkeeping,
+        late_focus=strength.late_focus,
+        aggression=strength.aggression,
+    )
+
+
 def simulate_soccer_match(
     home: TeamStrength,
     away: TeamStrength,
@@ -175,6 +198,8 @@ def simulate_soccer_match(
     home_wins = 0
     draws = 0
     away_wins = 0
+    over_2_5 = 0
+    btts_yes = 0
     total_h = 0
     total_a = 0
     score_counts: Counter[tuple[int, int]] = Counter()
@@ -191,10 +216,18 @@ def simulate_soccer_match(
             draws += 1
         else:
             away_wins += 1
+        if gh + ga >= 3:
+            over_2_5 += 1
+        if gh >= 1 and ga >= 1:
+            btts_yes += 1
 
     p_h = home_wins / iterations
     p_d = draws / iterations
     p_a = away_wins / iterations
+    p_over = over_2_5 / iterations
+    p_under = 1.0 - p_over
+    p_btts_y = btts_yes / iterations
+    p_btts_n = 1.0 - p_btts_y
 
     top_scores = [
         ScorelineProb(home_score=hs, away_score=as_, probability=round(cnt / iterations, 4))
@@ -209,6 +242,10 @@ def simulate_soccer_match(
         home_odds=_prob_to_odds(p_h, margin),
         draw_odds=_prob_to_odds(p_d, margin),
         away_odds=_prob_to_odds(p_a, margin),
+        over_2_5_odds=_prob_to_odds(p_over, margin),
+        under_2_5_odds=_prob_to_odds(p_under, margin),
+        btts_yes_odds=_prob_to_odds(p_btts_y, margin),
+        btts_no_odds=_prob_to_odds(p_btts_n, margin),
         expected_home_goals=round(total_h / iterations, 2),
         expected_away_goals=round(total_a / iterations, 2),
         top_scores=top_scores,

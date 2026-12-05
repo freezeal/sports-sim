@@ -6,6 +6,7 @@ from sqlalchemy.orm import joinedload
 from app.api.deps import AdminUser, DbSession
 from app.models import (
     Bet,
+    BetStatus,
     League,
     Manager,
     Match,
@@ -127,6 +128,39 @@ def admin_list_matches(_admin: AdminUser, db: DbSession, limit: int = Query(50, 
         }
         for m in matches
     ]
+
+
+@router.delete("/matches/{match_id}")
+def admin_delete_match(match_id: int, _admin: AdminUser, db: DbSession):
+    """경기 삭제. 미정산(PENDING) 베팅이 있으면 전액 환불 후 삭제한다."""
+    match = db.scalar(
+        select(Match)
+        .where(Match.id == match_id)
+        .options(joinedload(Match.home_team), joinedload(Match.away_team))
+    )
+    if match is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "경기를 찾을 수 없습니다.")
+
+    pending_bets = db.scalars(
+        select(Bet).where(Bet.match_id == match_id, Bet.status == BetStatus.PENDING)
+    ).all()
+    refunded = 0
+    for bet in pending_bets:
+        wallet_id = db.scalar(select(Wallet.id).where(Wallet.user_id == bet.user_id))
+        if wallet_id is not None:
+            wallet_service.apply_transaction(
+                db,
+                wallet_id,
+                bet.stake,
+                TransactionType.BET_REFUND,
+                reference=f"bet:{bet.id}",
+                memo=f"경기 삭제로 인한 환불 ({match.home_team.name} vs {match.away_team.name})",
+            )
+            refunded += 1
+
+    db.delete(match)
+    db.commit()
+    return {"deleted_match_id": match_id, "refunded_bets": refunded}
 
 
 @router.get("/bets")

@@ -37,6 +37,7 @@ class MatchEventRead(_ORM):
     event_type: MatchEventType
     team_side: str
     player_id: int | None
+    player_name: str | None = None
     description: str
     created_at: datetime
 
@@ -63,6 +64,10 @@ class MatchRead(_ORM):
     home_odds: float
     draw_odds: float
     away_odds: float
+    over_2_5_odds: float
+    under_2_5_odds: float
+    btts_yes_odds: float
+    btts_no_odds: float
     created_at: datetime
 
 
@@ -107,6 +112,14 @@ class SimulationResponse(BaseModel):
     home_odds: float
     draw_odds: float
     away_odds: float
+    over_2_5_odds: float
+    under_2_5_odds: float
+    btts_yes_odds: float
+    btts_no_odds: float
     expected_home_goals: float
     expected_away_goals: float
+    home_coverage: int
+    away_coverage: int
+    uncertainty_pct: int
+    confidence_label: str
     top_scores: list[ScorelineProbRead]

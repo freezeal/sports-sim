@@ -55,6 +55,10 @@ class Match(Base):
     home_odds: Mapped[float] = mapped_column(default=2.0)
     draw_odds: Mapped[float] = mapped_column(default=3.2)
     away_odds: Mapped[float] = mapped_column(default=3.5)
+    over_2_5_odds: Mapped[float] = mapped_column(default=1.85)
+    under_2_5_odds: Mapped[float] = mapped_column(default=1.95)
+    btts_yes_odds: Mapped[float] = mapped_column(default=1.80)
+    btts_no_odds: Mapped[float] = mapped_column(default=1.95)
 
     # 재현 가능성(디버깅/검증)용 난수 시드
     seed: Mapped[int]
@@ -95,6 +99,10 @@ class MatchEvent(Base):
 
     match: Mapped[Match] = relationship(back_populates="events")
     player: Mapped["Player | None"] = relationship()
+
+    @property
+    def player_name(self) -> str | None:
+        return self.player.name if self.player else None
 
 
 class OddsSnapshot(Base):

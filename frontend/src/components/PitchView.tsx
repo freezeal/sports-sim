@@ -301,6 +301,30 @@ export function PitchView({ match }: PitchViewProps) {
           >
             <circle cx="0" cy="0" r="1.4" fill="#ffffff" stroke="#0f172a" strokeWidth="0.4" />
             <circle cx="0" cy="0" r="0.45" fill="#0f172a" />
+            {latestEvent?.player_name && (
+              <g transform="translate(0, -3.5)">
+                <rect
+                  x="-11"
+                  y="-2.6"
+                  width="22"
+                  height="3.4"
+                  rx="1"
+                  fill="rgba(11, 15, 23, 0.85)"
+                  stroke="rgba(251, 191, 36, 0.65)"
+                  strokeWidth="0.25"
+                />
+                <text
+                  x="0"
+                  y="-0.2"
+                  textAnchor="middle"
+                  fontSize="2.1"
+                  fontWeight="bold"
+                  fill="#fde68a"
+                >
+                  {latestEvent.player_name}
+                </text>
+              </g>
+            )}
           </g>
         </svg>
 

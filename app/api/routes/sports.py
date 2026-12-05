@@ -17,6 +17,7 @@ from app.schemas.sports import (
     TeamDetail,
     TeamRead,
 )
+from app.services import matches as match_service
 from app.services.adapters.base import AdapterError, ApiKeyMissing
 from app.services.sync import sync_league
 
@@ -91,6 +92,27 @@ def list_attribute_sets():
         )
         for s in ATTRIBUTE_SETS.values()
     ]
+
+
+@router.get("/leagues/{code}/standings")
+def get_league_standings(code: str, db: DbSession):
+    """종료된 가상 경기 기준 리그 순위표."""
+    try:
+        return match_service.compute_league_standings(db, code)
+    except match_service.MatchError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+
+
+@router.post("/leagues/{code}/rounds/generate", status_code=status.HTTP_201_CREATED)
+def generate_round(code: str, db: DbSession):
+    """해당 축구 리그 팀들로 1개 라운드 경기를 일괄 생성한다."""
+    try:
+        created = match_service.generate_league_round(db, code)
+        db.commit()
+    except match_service.MatchError as exc:
+        db.rollback()
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    return {"league_code": code.upper(), "created_count": len(created), "match_ids": [m.id for m in created]}
 
 
 @router.post("/leagues/{code}/sync")
